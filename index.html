@@ -1,952 +1,609 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sync — executor for Roblox Android</title>
-<link rel="icon" type="image/png" href="sync-logo.png">
-<meta name="description" content="Sync, a clean Luau executor for Roblox 2.750.2046 on Android arm64.">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sync — Download</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 <style>
   :root {
-    --bg: #060609;
-    --line: rgba(255, 255, 255, 0.08);
-    --text: #ececf1;
-    --muted: #8e8ea0;
-    --accent: #7c5cff;
-    --accent2: #a48bff;
-    --glow: rgba(124, 92, 255, 0.45);
-    --green: #22c55e;
-    --spring-bounce: cubic-bezier(0.34, 1.65, 0.64, 1);
+    --bg: #ffffff;
+    --fg: #0a0a0c;
+    --muted: #6e6e76;
+    --border: rgba(0, 0, 0, 0.08);
+    --border-strong: rgba(0, 0, 0, 0.16);
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font: 15px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     overflow-x: hidden;
   }
-  ::selection { background: var(--accent); color: #fff; }
-  a { color: inherit; }
-  .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
-  section[id] { scroll-margin-top: 100px; }
-
-  .orb {
+  /* =========================================================
+     PAGE BACKGROUND WITH HIGH-CONTRAST SHAPES FOR REFRACTION
+     ========================================================= */
+  .page {
     position: fixed;
-    border-radius: 50%;
-    filter: blur(110px);
-    mix-blend-mode: screen;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    background: #ffffff;
+    overflow: hidden;
+    z-index: 1;
     pointer-events: none;
-    z-index: -1;
-    will-change: transform;
   }
-  .orb-a {
-    width: 46vmax; height: 46vmax; top: -16vmax; left: -12vmax;
-    background: radial-gradient(circle, rgba(124, 92, 255, 0.26), transparent 70%);
-    animation: driftA 42s ease-in-out infinite alternate;
+  .grid-lines {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(0,0,0,0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,0,0,0.045) 1px, transparent 1px);
+    background-size: 80px 80px;
   }
-  .orb-b {
-    width: 34vmax; height: 34vmax; bottom: -10vmax; right: -8vmax;
-    background: radial-gradient(circle, rgba(70, 140, 255, 0.14), transparent 70%);
-    animation: driftB 50s ease-in-out infinite alternate;
-  }
-  @keyframes driftA {
-    0% { transform: translate(0, 0) scale(1); }
-    100% { transform: translate(10vw, 7vh) scale(1.15); }
-  }
-  @keyframes driftB {
-    0% { transform: translate(0, 0) scale(1.1); }
-    100% { transform: translate(-9vw, -6vh) scale(0.92); }
-  }
-
-  .grain {
-    position: fixed; inset: -50%;
-    width: 200%; height: 200%;
-    z-index: 60; pointer-events: none; opacity: 0.03;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 300 300' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    animation: grainShift 0.9s steps(4) infinite;
-  }
-  @keyframes grainShift {
-    0% { transform: translate(0, 0); }
-    25% { transform: translate(-2%, 1.5%); }
-    50% { transform: translate(1.5%, -1%); }
-    75% { transform: translate(-1%, -2%); }
-    100% { transform: translate(2%, 1%); }
-  }
-
-  .glass {
-    position: relative;
-    background: linear-gradient(135deg,
-      rgba(255, 255, 255, 0.10) 0%,
-      rgba(255, 255, 255, 0.045) 45%,
-      rgba(255, 255, 255, 0.02) 100%);
-    backdrop-filter: blur(22px) saturate(180%) brightness(1.12);
-    -webkit-backdrop-filter: blur(22px) saturate(180%) brightness(1.12);
-    border-radius: 24px;
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.55),
-      inset 0 2px 6px rgba(255, 255, 255, 0.14),
-      inset 0 -1px 2px rgba(255, 255, 255, 0.10),
-      inset 0 -14px 30px rgba(124, 92, 255, 0.10),
-      0 24px 56px -16px rgba(0, 0, 0, 0.75),
-      0 0 50px -14px rgba(124, 92, 255, 0.16);
-  }
-
-  .glass::before {
-    content: "";
-    position: absolute; inset: 0;
-    border-radius: inherit;
-    padding: 1.5px;
-    background: linear-gradient(135deg,
-      rgba(255, 255, 255, 0.90) 0%,
-      rgba(190, 175, 255, 0.50) 20%,
-      rgba(255, 255, 255, 0.08) 45%,
-      rgba(124, 92, 255, 0.40) 70%,
-      rgba(200, 190, 255, 0.25) 85%,
-      rgba(255, 255, 255, 0.80) 100%);
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-    z-index: 4;
-    transition: filter 0.3s ease;
-  }
-  .glass:hover::before { filter: brightness(1.35); }
-
-  .glass::after {
-    content: "";
-    position: absolute; inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    z-index: 3;
-    opacity: 0;
-    transition: opacity 0.35s ease;
-    background: radial-gradient(
-      340px circle at var(--mx, 50%) var(--my, 50%),
-      rgba(255, 255, 255, 0.40) 0%,
-      rgba(255, 255, 255, 0.10) 40%,
-      transparent 70%);
-  }
-  .glass:hover::after { opacity: 1; }
-
-  .liquid { position: absolute; inset: -30%; z-index: 1; pointer-events: none; }
-  .liquid .blob {
+  .blob {
     position: absolute;
     border-radius: 50%;
-    filter: blur(var(--bblur, 16px));
-    mix-blend-mode: screen;
-    will-change: transform;
+    filter: blur(60px);
+    opacity: 0.14;
+    pointer-events: none;
   }
-  .blob.b1 {
-    width: 55%; height: 90%; left: 2%; top: -30%;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.50), transparent 70%);
-    animation: blobA 9s ease-in-out infinite alternate, morphA 7s ease-in-out infinite alternate;
+  .b1 { width: 520px; height: 520px; background: #000; top: -120px; left: -100px; animation: driftA 18s ease-in-out infinite alternate; }
+  .b2 { width: 620px; height: 620px; background: #222; bottom: -180px; right: -140px; animation: driftB 22s ease-in-out infinite alternate; }
+  .b3 { width: 440px; height: 440px; background: #000; top: 40%; left: 55%; animation: driftA 14s ease-in-out infinite alternate; }
+  @keyframes driftA {
+    from { transform: translate(0, 0) scale(1); }
+    to { transform: translate(70px, 40px) scale(1.12); }
   }
-  .blob.b2 {
-    width: 48%; height: 80%; right: 0; bottom: -28%;
-    background: radial-gradient(circle, rgba(124, 92, 255, 0.60), transparent 70%);
-    animation: blobB 11s ease-in-out infinite alternate, morphB 8s ease-in-out infinite alternate;
+  @keyframes driftB {
+    from { transform: translate(0, 0) scale(1); }
+    to { transform: translate(-60px, -50px) scale(1.08); }
   }
-  .blob.b3 {
-    width: 38%; height: 70%; left: 32%; top: 20%;
-    background: radial-gradient(circle, rgba(140, 200, 255, 0.40), transparent 70%);
-    animation: blobC 13s ease-in-out infinite alternate, morphA 10s ease-in-out infinite alternate-reverse;
-  }
-  @keyframes blobA { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(60%, 25%) scale(1.25); } }
-  @keyframes blobB { 0% { transform: translate(0,0) scale(1.1); } 100% { transform: translate(-55%, -30%) scale(0.9); } }
-  @keyframes blobC { 0% { transform: translate(0,0) scale(0.9); } 100% { transform: translate(30%, 40%) scale(1.3); } }
-  @keyframes morphA {
-    0% { border-radius: 50%; } 50% { border-radius: 60% 40% 55% 45% / 45% 58% 42% 55%; }
-    100% { border-radius: 42% 58% 48% 52% / 58% 42% 60% 40%; }
-  }
-  @keyframes morphB {
-    0% { border-radius: 50%; } 100% { border-radius: 45% 55% 62% 38% / 55% 45% 40% 60%; }
-  }
-
-  /* caustic light band sweeping through the glass */
-  .caustic {
-    position: absolute; top: -40%; bottom: -40%;
-    width: 45%;
-    z-index: 2; pointer-events: none;
-    background: linear-gradient(100deg,
-      transparent 0%, rgba(255, 255, 255, 0.12) 30%,
-      rgba(255, 255, 255, 0.45) 50%,
-      rgba(255, 255, 255, 0.12) 70%, transparent 100%);
-    filter: blur(6px);
-    mix-blend-mode: overlay;
-    transform: skewX(-14deg);
-    animation: sweep 7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  }
-  @keyframes sweep {
-    0% { left: -60%; opacity: 0; }
-    12% { opacity: 1; }
-    55% { left: 115%; opacity: 1; }
-    62%, 100% { left: 115%; opacity: 0; }
-  }
-
-  @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-
-  /* ============================================================
-     NAV — floating glass pill
-  ============================================================ */
-  header {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-    padding: 12px 0 10px;
-    background: linear-gradient(180deg, rgba(6, 6, 9, 0.9), rgba(6, 6, 9, 0));
-  }
-  .nav-pill {
-    height: 58px;
-    border-radius: 22px;
+  .shape {
+    position: absolute;
+    background: #000000;
+    color: #ffffff;
+    font-weight: 800;
     display: flex;
     align-items: center;
+    justify-content: center;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.12);
+  }
+  .s1 { width: 150px; height: 150px; border-radius: 36px; top: 16%; left: 12%; animation: floatS 8s ease-in-out infinite; }
+  .s2 { width: 220px; height: 220px; border-radius: 50%; top: 58%; left: 8%; animation: floatS 11s ease-in-out infinite reverse; }
+  .s3 { width: 130px; height: 130px; border-radius: 28px; top: 22%; right: 14%; animation: spinS 24s linear infinite; }
+  .s4 { width: 180px; height: 180px; border-radius: 44px; bottom: 12%; right: 18%; animation: floatS 9s ease-in-out infinite 1s; }
+  .s5 { width: 90px; height: 90px; border-radius: 22px; top: 48%; left: 48%; animation: floatS 7s ease-in-out infinite; }
+  @keyframes floatS {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-22px); }
+  }
+  @keyframes spinS {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  /* =========================================================
+     APP SHELL & HERO CONTENT
+     ========================================================= */
+  .shell {
+    position: relative;
+    z-index: 10;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
     justify-content: space-between;
-    gap: 20px;
-    padding: 0 10px 0 16px;
+    align-items: center;
+    padding: 32px 24px;
+  }
+  header {
+    width: 100%;
+    max-width: 1080px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
   }
   .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    text-decoration: none;
-    font-weight: 700;
-    font-size: 17px;
-    letter-spacing: -0.02em;
-    z-index: 5;
-  }
-  .mark {
-    width: 30px; height: 30px;
-    display: block;
-    filter: drop-shadow(0 0 12px var(--glow));
-  }
-  .nav-links { display: flex; gap: 26px; z-index: 5; }
-  .nav-links a {
-    color: var(--muted);
-    text-decoration: none;
-    font-size: 14px;
-    transition: color 0.15s, text-shadow 0.15s;
-  }
-  .nav-links a:hover { color: var(--text); text-shadow: 0 0 14px rgba(164, 139, 255, 0.7); }
-  .nav-cta {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
     display: inline-flex;
     align-items: center;
-    height: 38px;
-    padding: 0 18px;
-    border-radius: 999px;
-    background:
-      radial-gradient(120% 160% at 20% 10%, rgba(255, 255, 255, 0.30), transparent 55%),
-      linear-gradient(135deg, rgba(164, 139, 255, 0.45), rgba(124, 92, 255, 0.35));
-    color: #fff;
+    gap: 8px;
     text-decoration: none;
-    font-weight: 600;
-    font-size: 13px;
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.6),
-      inset 0 -6px 16px rgba(76, 45, 180, 0.30),
-      0 0 26px var(--glow),
-      0 8px 20px rgba(0, 0, 0, 0.4);
-    z-index: 5;
-    will-change: transform;
+    color: var(--fg);
   }
-
-  /* ============================================================
-     HERO
-  ============================================================ */
+  .brand .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #000;
+  }
+  .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.05);
+    border: 1px solid var(--border);
+    color: #000;
+  }
   .hero {
-    position: relative;
-    padding: 96px 0 84px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     text-align: center;
-    overflow: hidden;
+    gap: 20px;
+    max-width: 720px;
+    margin: auto 0;
   }
-  #stars {
+  .hero-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .hero h1 {
+    font-size: clamp(48px, 8vw, 84px);
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -0.05em;
+  }
+  .hero p {
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--muted);
+    max-width: 480px;
+  }
+  /* =========================================================
+     CTA STACK — primary lens + secondary discord lens
+     ========================================================= */
+  .cta-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    margin-top: 12px;
+  }
+  .lens-wrap {
+    perspective: 1000px;
+    display: flex;
+    justify-content: center;
+  }
+  /* =========================================================
+     SHARED PURE-GLASS BUTTON (WebGL refraction lens)
+     ========================================================= */
+  .glass-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    cursor: pointer;
+    user-select: none;
+    text-decoration: none;
+    color: #000;
+    touch-action: manipulation;
+    transform: translateZ(0);
+    will-change: transform;
+    -webkit-tap-highlight-color: transparent;
+    box-shadow:
+      0 20px 50px -10px rgba(0, 0, 0, 0.18),
+      0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+  .glass-btn canvas {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    opacity: 0.8;
+    border-radius: inherit;
     pointer-events: none;
   }
-  .hero::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: -260px;
-    width: 900px;
-    height: 620px;
-    transform: translateX(-50%);
-    background: radial-gradient(closest-side, rgba(124, 92, 255, 0.34), transparent);
-    filter: blur(20px);
-    pointer-events: none;
-  }
-  .hero::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to bottom, transparent 55%, var(--bg) 100%);
-    pointer-events: none;
-  }
-  .hero > * { position: relative; z-index: 2; }
-  .hero-logo {
-    width: 92px; height: 92px;
-    display: block;
-    margin: 0 auto 22px;
-    filter: drop-shadow(0 0 30px rgba(124, 92, 255, 0.7)) drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6));
-    animation: floaty 7s ease-in-out infinite;
-  }
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 999px;
-    color: var(--muted);
-    font-size: 12.5px;
-    margin-bottom: 24px;
-    animation: floaty 5s ease-in-out infinite;
-  }
-  .pill i {
-    width: 7px; height: 7px;
-    border-radius: 50%;
-    background: var(--green);
-    box-shadow: 0 0 10px var(--green);
-    animation: dotPulse 2.4s ease-in-out infinite;
-  }
-  @keyframes dotPulse {
-    0%, 100% { box-shadow: 0 0 6px var(--green); }
-    50% { box-shadow: 0 0 16px var(--green), 0 0 30px rgba(34, 197, 94, 0.5); }
-  }
-  h1 {
-    font-size: clamp(40px, 7vw, 74px);
-    line-height: 1.02;
-    letter-spacing: -0.04em;
-    font-weight: 800;
-    margin-bottom: 20px;
-  }
-  h1 span {
-    background: linear-gradient(180deg, #fff 20%, var(--accent2) 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-  .hero p {
-    max-width: 560px;
-    margin: 0 auto 32px;
-    color: var(--muted);
-    font-size: 17px;
-  }
-  .hero-btns {
-    display: flex;
-    justify-content: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .btn {
+  .glass-btn .label {
     position: relative;
-    overflow: hidden;
+    z-index: 2;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    height: 50px;
-    padding: 0 28px;
-    border-radius: 16px;
-    font-weight: 650;
-    font-size: 15px;
-    text-decoration: none;
-    will-change: transform;
-  }
-  .btn .lbl {
-    position: relative;
-    z-index: 6;
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-  }
-  .btn .lbl svg { width: 18px; height: 18px; }
-  .btn-primary {
-    color: #fff;
-    background:
-      radial-gradient(120% 160% at 18% 8%, rgba(255, 255, 255, 0.45), transparent 55%),
-      linear-gradient(135deg, rgba(164, 139, 255, 0.55), rgba(110, 74, 245, 0.45));
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.7),
-      inset 0 -10px 24px rgba(76, 45, 180, 0.35),
-      0 0 44px var(--glow),
-      0 14px 34px rgba(0, 0, 0, 0.45);
-    text-shadow: 0 0 18px rgba(255, 255, 255, 0.35);
-  }
-  .btn-primary .liquid { --bblur: 12px; }
-  .btn-ghost { color: var(--text); }
-  .meta {
-    margin-top: 22px;
-    display: flex;
-    justify-content: center;
-    gap: 18px;
-    flex-wrap: wrap;
-    color: var(--muted);
-    font-size: 12.5px;
-  }
-  .meta span { display: inline-flex; align-items: center; gap: 6px; }
-  .meta b { color: var(--text); font-weight: 600; }
-
-  /* stats — one glass slab */
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    margin-top: 56px;
-    padding: 10px 0;
-  }
-  .stat {
-    padding: 22px 18px;
-    text-align: center;
-    transition: background 0.3s ease;
-  }
-  .stat:hover { background: rgba(255, 255, 255, 0.03); }
-  .stat strong {
-    display: block;
-    font-size: 25px;
-    letter-spacing: -0.03em;
-    text-shadow: 0 0 20px rgba(164, 139, 255, 0.35);
-  }
-  .stat small { color: var(--muted); font-size: 12.5px; }
-
-  /* ============================================================
-     SECTIONS
-  ============================================================ */
-  section { padding: 84px 0; }
-  .sec-head { text-align: center; margin-bottom: 44px; }
-  .sec-head .kicker {
-    color: var(--accent2);
-    font-size: 12.5px;
-    font-weight: 650;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    margin-bottom: 10px;
-  }
-  .sec-head h2 {
-    font-size: clamp(28px, 4vw, 42px);
-    letter-spacing: -0.03em;
-    line-height: 1.1;
-    margin-bottom: 10px;
-  }
-  .sec-head p { color: var(--muted); max-width: 480px; margin: 0 auto; }
-
-  /* features — glass cards with tilt physics */
-  .features {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-  }
-  .card {
-    padding: 26px 24px;
-    border-radius: 26px;
-    will-change: transform;
-  }
-  .card .ico {
-    width: 42px; height: 42px;
-    border-radius: 14px;
-    display: grid;
-    place-items: center;
-    color: var(--accent2);
-    margin-bottom: 16px;
-    background:
-      radial-gradient(120% 140% at 25% 15%, rgba(255, 255, 255, 0.22), transparent 55%),
-      rgba(124, 92, 255, 0.16);
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.35),
-      inset 0 -4px 10px rgba(124, 92, 255, 0.20),
-      0 0 18px rgba(124, 92, 255, 0.15);
-  }
-  .card .ico svg { width: 20px; height: 20px; }
-  .card h3 { font-size: 16.5px; margin-bottom: 6px; letter-spacing: -0.01em; position: relative; z-index: 5; }
-  .card p { color: var(--muted); font-size: 14px; position: relative; z-index: 5; }
-
-  /* screenshots — glass bezels */
-  .shots {
-    display: grid;
-    grid-template-columns: 1.6fr 1fr;
-    grid-auto-rows: 1fr;
-    gap: 16px;
-  }
-  .shot {
-    padding: 10px;
-    border-radius: 24px;
-    overflow: hidden;
-    transition: transform 0.5s var(--spring-bounce);
-  }
-  .shot:hover { transform: translateY(-4px); }
-  .shot img {
-    display: block;
-    width: 100%; height: 100%;
-    object-fit: cover;
-    border-radius: 16px;
-    position: relative; z-index: 1;
-  }
-  .shot.main { grid-row: span 2; }
-
-  /* steps */
-  .steps {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-  }
-  .step {
-    padding: 26px 24px;
-    will-change: transform;
-  }
-  .step-num {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 27px;
-    padding: 0 13px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--accent2);
-    background: rgba(124, 92, 255, 0.16);
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.30),
-      inset 0 -3px 8px rgba(124, 92, 255, 0.22),
-      0 0 16px rgba(124, 92, 255, 0.15);
-    margin-bottom: 15px;
-    position: relative; z-index: 5;
-    text-shadow: 0 0 10px rgba(164, 139, 255, 0.5);
-  }
-  .step h3 { font-size: 16.5px; margin-bottom: 6px; position: relative; z-index: 5; }
-  .step p { color: var(--muted); font-size: 14px; position: relative; z-index: 5; }
-  .step code {
-    font-size: 12px;
-    background: rgba(255, 255, 255, 0.06);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    border-radius: 6px;
-    padding: 1px 6px;
-    color: var(--text);
-  }
-
-  /* faq — glass accordions */
-  .faq { max-width: 760px; margin: 0 auto; display: grid; gap: 10px; }
-  details { border-radius: 18px; padding: 0 22px; }
-  details[open]::before { filter: brightness(1.45); }
-  summary {
-    cursor: pointer;
-    list-style: none;
-    padding: 18px 0;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     gap: 12px;
-    position: relative; z-index: 5;
-  }
-  summary::-webkit-details-marker { display: none; }
-  summary::after {
-    content: "+";
-    color: var(--accent2);
+    font-family: 'Plus Jakarta Sans', sans-serif;
     font-size: 20px;
-    line-height: 1;
-    text-shadow: 0 0 12px var(--glow);
-    transition: transform 0.35s var(--spring-bounce);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #000000;
+    pointer-events: none;
   }
-  details[open] summary::after { transform: rotate(45deg) scale(1.15); }
-  details p {
-    color: var(--muted);
-    font-size: 14px;
-    padding: 0 0 18px;
-    margin-top: -4px;
-    position: relative; z-index: 5;
+  .glass-btn .label .icon-wrap {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #000;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-
-  /* cta — big liquid slab */
-  .cta {
-    text-align: center;
-    border-radius: 28px;
-    padding: 56px 24px;
-    overflow: hidden;
+  .glass-btn:focus-visible {
+    outline: 2px solid rgba(0, 0, 0, 0.55);
+    outline-offset: 4px;
   }
-  .cta > h2, .cta > p, .cta .hero-btns { position: relative; z-index: 5; }
-  .cta h2 {
-    font-size: clamp(26px, 4vw, 38px);
-    letter-spacing: -0.03em;
-    margin-bottom: 10px;
-    text-shadow: 0 0 30px rgba(124, 92, 255, 0.4);
+  /* Primary — 510px × 97px */
+  #lens {
+    width: 510px;
+    height: 97px;
+    max-width: calc(100vw - 32px);
   }
-  .cta p { color: var(--muted); margin-bottom: 26px; }
-  .cta .liquid { --bblur: 28px; }
-
+  /* Secondary — discord */
+  #discord {
+    width: 340px;
+    height: 66px;
+    max-width: calc(100vw - 32px);
+  }
+  #discord .label {
+    font-size: 16px;
+    gap: 10px;
+  }
+  #discord .label .icon-wrap {
+    width: 30px;
+    height: 30px;
+  }
+  /* Graceful fallback if WebGL is unavailable */
+  .glass-btn.is-fallback {
+    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid rgba(0, 0, 0, 0.10);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    backdrop-filter: blur(16px) saturate(180%);
+  }
   footer {
-    border-top: 1px solid var(--line);
-    padding: 28px 0 36px;
-    color: var(--muted);
     font-size: 13px;
-  }
-  footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-  footer a { color: var(--muted); text-decoration: none; }
-  footer a:hover { color: var(--text); }
-
-  @media (max-width: 860px) {
-    .nav-links { display: none; }
-    .stats { grid-template-columns: repeat(2, 1fr); }
-    .features { grid-template-columns: 1fr 1fr; }
-    .shots { grid-template-columns: 1fr; }
-    .shot.main { grid-row: auto; }
-    .steps { grid-template-columns: 1fr; }
-  }
-  @media (max-width: 560px) {
-    .hero { padding: 64px 0 56px; }
-    .features { grid-template-columns: 1fr; }
-    section { padding: 60px 0; }
-    .btn { width: 100%; }
-    .hero-btns { flex-direction: column; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .blob, .caustic, .orb, .grain, .pill, .hero-logo, .pill i { animation: none !important; }
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
   }
 </style>
 </head>
 <body>
-
-<div class="orb orb-a" aria-hidden="true"></div>
-<div class="orb orb-b" aria-hidden="true"></div>
-<div class="grain" aria-hidden="true"></div>
-
-<header>
-  <div class="wrap">
-    <nav class="nav-pill glass">
-      <a class="brand" href="#top"><img class="mark" src="sync-logo.png" alt="Sync logo">Sync</a>
-      <div class="nav-links">
-        <a href="#features">features</a>
-        <a href="#shots">preview</a>
-        <a href="#install">install</a>
-        <a href="#faq">faq</a>
-      </div>
-      <a class="nav-cta" data-download href="#">download</a>
-    </nav>
+  <!-- Background world captured by WebGL for live refraction -->
+  <div class="page" id="bg-world">
+    <div class="grid-lines"></div>
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+    <div class="blob b3"></div>
+    <div class="shape s1"></div>
+    <div class="shape s2"></div>
+    <div class="shape s3"></div>
+    <div class="shape s4"></div>
+    <div class="shape s5"></div>
   </div>
-</header>
+  <!-- Interactive Shell -->
+  <div class="shell">
+    <header>
+      <a href="#" class="brand">
+        <span class="dot"></span>
+        <span>Sync</span>
+      </a>
+      <span class="tag">v2.0 • yey!</span>
+    </header>
+    <main class="hero">
+      <span class="hero-tag">A executor about timing</span>
+      <h1>sync.</h1>
+      <p>A fast, minimal roblox executor of rhythm and flow. Tap the lens to begin.</p>
 
-<main id="top">
-  <section class="hero">
-    <canvas id="stars" aria-hidden="true"></canvas>
-    <div class="wrap">
-      <img class="hero-logo" src="sync-logo.png" alt="Sync logo">
-      <div class="pill glass"><i></i> 2.750.2046 · arm64 · android</div>
-      <h1>run scripts.<br><span>stay in sync.</span></h1>
-      <p>A clean Luau executor built for Roblox on Android. Editor, console, script library and settings in one panel that rides on top of your game.</p>
-      <div class="hero-btns">
-        <a class="btn btn-primary glass" data-download href="#">
-          <span class="liquid"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></span>
-          <span class="caustic"></span>
-          <span class="lbl">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
-            download sync
-          </span>
-        </a>
-        <a class="btn btn-ghost glass" href="#install">
-          <span class="lbl">how to install</span>
-        </a>
-      </div>
-      <div class="meta">
-        <span><b>149 MB</b> apk</span>
-        <span><b>2.750.2046</b> build</span>
-        <span><b>arm64-v8a</b> only</span>
-        <span><b>android 10+</b></span>
-      </div>
-      <div class="stats glass">
-        <div class="stat"><strong>5</strong><small>panel tabs</small></div>
-        <div class="stat"><strong>240</strong><small>stars in the dark</small></div>
-        <div class="stat"><strong>6/6</strong><small>api hooks</small></div>
-        <div class="stat"><strong>0</strong><small>bloat</small></div>
-      </div>
-    </div>
-  </section>
+      <div class="cta-stack">
+        <div class="lens-wrap">
+          <div id="lens" class="glass-btn" role="button" tabindex="0" data-download data-lens>
+            <canvas></canvas>
+            <span class="label">
+              <span>download sync</span>
+              <span class="icon-wrap"><i data-lucide="arrow-down" style="width:18px;height:18px;"></i></span>
+            </span>
+          </div>
+        </div>
 
-  <section id="features">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="kicker">features</div>
-        <h2>small panel, full kit</h2>
-        <p>Everything sits in one draggable window with a tab bar, so the game stays visible while you work.</p>
-      </div>
-      <div class="features">
-        <div class="card glass">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6"/><path d="m16 6 6 6-6 6"/></svg></div>
-          <h3>luau editor</h3>
-          <p>Multi-tab editor with run, stop, save, open, copy and dup. Your scripts stay on the device.</p>
-        </div>
-        <div class="card glass">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg></div>
-          <h3>live console</h3>
-          <p>Print, warn, error and http filters, timestamps, copy and clear. See what a script does right away.</p>
-        </div>
-        <div class="card glass">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2.5Z"/><path d="M8 7h7"/></svg></div>
-          <h3>script library</h3>
-          <p>Keep a list of scripts in one place. Open one in the editor or run it with a single tap.</p>
-        </div>
-        <div class="card glass">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z"/></svg></div>
-          <h3>quick settings</h3>
-          <p>Accent colors, panel scale, keybinds and toggles. Change them without leaving the server.</p>
-        </div>
-        <div class="card glass">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></div>
-          <h3>clean overlay</h3>
-          <p>Flat dark UI with a starfield behind it. Tap the handle at the bottom edge to open or close it.</p>
-        </div>
-        <div class="card glass">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></div>
-          <h3>arm64 native core</h3>
-          <p>Ships its own native library for builds 750+. No extra loader or PC side needed.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="shots" style="padding-top: 0;">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="kicker">preview</div>
-        <h2>how it looks in game</h2>
-        <p>Captured on a real Android phone in a live Roblox server.</p>
-      </div>
-      <div class="shots">
-        <div class="shot main glass"><img src="editor.png" alt="Sync editor panel over a Roblox game"></div>
-        <div class="shot glass"><img src="library.png" alt="Sync script library tab"></div>
-        <div class="shot glass"><img src="settings.png" alt="Sync settings tab"></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="install" style="padding-top: 0;">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="kicker">install</div>
-        <h2>three steps, no pc</h2>
-        <p>Everything downloads and installs straight on the phone.</p>
-      </div>
-      <div class="steps">
-        <div class="step glass">
-          <span class="step-num">01</span>
-          <h3>download the files</h3>
-          <p>Grab <code>Sync.apk</code> plus the three split files, all from the download page.</p>
-        </div>
-        <div class="step glass">
-          <span class="step-num">02</span>
-          <h3>install sync</h3>
-          <p>Open <code>Sync.apk</code> and allow install from this source. If Android asks for the splits, open the other three files after it.</p>
-        </div>
-        <div class="step glass">
-          <span class="step-num">03</span>
-          <h3>open roblox</h3>
-          <p>Join any game. Sync attaches by itself, and the small handle appears at the bottom of the screen.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="faq" style="padding-top: 0;">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="kicker">faq</div>
-        <h2>common questions</h2>
-      </div>
-      <div class="faq">
-        <details class="glass" open>
-          <summary>What Roblox version does Sync support?</summary>
-          <p>Roblox 2.750.2046, arm64 phones only. Other versions are not supported right now.</p>
-        </details>
-        <details class="glass">
-          <summary>Why are there extra split files next to Sync.apk?</summary>
-          <p>Sync carries its own native library and Google libraries. Some phones want those as split APKs. Install them together with Sync.apk, in any order.</p>
-        </details>
-        <details class="glass">
-          <summary>How do I open the panel in game?</summary>
-          <p>Tap the small handle at the bottom edge of the screen. The panel opens on top of the game with a dark starfield behind it.</p>
-        </details>
-        <details class="glass">
-          <summary>Where is the download link?</summary>
-          <p>The download button opens the download page. This site can point it to any link without changes to the rest of the page.</p>
-        </details>
-        <details class="glass">
-          <summary>Did the console show errors before?</summary>
-          <p>An old build had a tab bar error. It was fixed and the current build starts clean. The screenshot here is from the old build, only the layout is shown.</p>
-        </details>
-      </div>
-    </div>
-  </section>
-
-  <section style="padding-top: 0;">
-    <div class="wrap">
-      <div class="cta glass">
-        <span class="liquid"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></span>
-        <span class="caustic"></span>
-        <h2>ready to sync?</h2>
-        <p>One apk, one halo, six hooks. 149 MB and you're in.</p>
-        <div class="hero-btns">
-          <a class="btn btn-primary glass" data-download href="#">
-            <span class="liquid"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></span>
-            <span class="caustic"></span>
-            <span class="lbl">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
-              download sync
+        <div class="lens-wrap">
+          <a id="discord" class="glass-btn" href="https://discord.gg/EHDQHevY6z" target="_blank" rel="noopener noreferrer" data-lens>
+            <canvas></canvas>
+            <span class="label">
+              <span>discord</span>
+              <span class="icon-wrap">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189z"/>
+                </svg>
+              </span>
             </span>
           </a>
         </div>
       </div>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <div class="wrap">
-    <span style="display:inline-flex;align-items:center;gap:8px;"><img src="sync-logo.png" alt="" width="18" height="18" style="opacity:.8">Sync — roblox 2.750.2046 · arm64</span>
-    <span>sha256 017172f7…b801dab · <a href="#top">back to top</a></span>
+    </main>
+    <footer>
+      <span>SYNC © 2025</span>
+    </footer>
   </div>
-</footer>
-
 <script>
-  // Your gofile.io page. Paste your full link inside the quotes.
-  // Example: "https://gofile.io/d/AbCdEf"
-  var DOWNLOAD_URL = "https://files.catbox.moe/am4lsl.apk";
-
-  document.querySelectorAll("[data-download]").forEach(function (el) {
-    el.href = DOWNLOAD_URL;
-    el.target = "_blank";
-    el.rel = "noopener";
+  /* =========================================================
+     DOWNLOAD LINK CONFIGURATION
+     Set this to your game's real download / storefront URL.
+     ========================================================= */
+  var DOWNLOAD_URL = "https://files.catbox.moe/esukml.apk";
+  document.querySelectorAll("[data-download]").forEach(function(el) {
+    if (el.tagName === "A") {
+      el.href = DOWNLOAD_URL;
+      if (DOWNLOAD_URL !== "#") { el.target = "_blank"; el.rel = "noopener"; }
+    } else {
+      var go = function() {
+        if (DOWNLOAD_URL !== "#") window.open(DOWNLOAD_URL, "_blank", "noopener");
+      };
+      el.addEventListener("click", go);
+      el.addEventListener("keydown", function(e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); }
+      });
+    }
   });
+  /* =========================================================
+     LUCIDE ICONS
+     ========================================================= */
+  if (window.lucide) { lucide.createIcons(); }
+  /* =========================================================
+     PHYSICS ENGINE (SPRING ANIMATIONS)
+     ========================================================= */
+  function Spring(v, k, d) {
+    this.x = v;
+    this.v = 0;
+    this.t = v;
+    this.k = k || 180;
+    this.d = d || 16;
+  }
+  Spring.prototype.set = function(t) { this.t = t; };
+  Spring.prototype.step = function(dt) {
+    var f = -this.k * (this.x - this.t) - this.d * this.v;
+    this.v += f * dt;
+    this.x += this.v * dt;
+    return this.x;
+  };
+  /* =========================================================
+     WEBGL REAL-TIME REFRACTION SHADER (PORTAL WARP)
+     Shared by every [data-lens] glass button.
+     ========================================================= */
+  var RENDER_SCALE = 2; // must match html2canvas scale
+  var VS = [
+    "attribute vec2 aPos;",
+    "varying vec2 vUv;",
+    "void main(){",
+    "  vUv = (aPos + 1.0) * 0.5;",
+    "  gl_Position = vec4(aPos, 0.0, 1.0);",
+    "}"
+  ].join("\n");
+  var FS = [
+    "precision mediump float;",
+    "varying vec2 vUv;",
+    "uniform sampler2D uTex;",
+    "uniform vec2 uTexSize;",
+    "uniform vec2 uLensSize;",
+    "uniform vec2 uRectPos;",
+    "uniform float uRadius;",
+    "uniform float uEdgeI;",
+    "uniform float uRimI;",
+    "uniform float uBaseI;",
+    "uniform float uEdgeD;",
+    "uniform float uRimD;",
+    "uniform float uBaseD;",
+    "uniform float uCornerB;",
+    "float sdR(vec2 p, vec2 b, float r){",
+    "  vec2 q = abs(p) - b + vec2(r);",
+    "  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;",
+    "}",
+    "void main(){",
+    "  vec2 halfS = uLensSize * 0.5;",
+    "  vec2 p = (vUv - 0.5) * uLensSize;",
+    "  float d = sdR(p, halfS, uRadius);",
+    "  if (d > 0.0) { discard; }",
+    "  float inD = -d;",
+    "  float maxR = min(halfS.x, halfS.y);",
+    "  float nd = clamp(inD / maxR, 0.0, 1.0);",
+    "  vec2 q = abs(p) - (halfS - vec2(uRadius));",
+    "  vec2 grad = (q.x > 0.0 || q.y > 0.0) ? normalize(max(q, vec2(0.001))) * sign(p) : normalize(p + vec2(0.0001));",
+    "  vec2 dir = grad;",
+    "  float corner = smoothstep(0.0, 1.0, length(max(q, vec2(0.0))) / max(uRadius, 1.0));",
+    "  float edgeM = pow(clamp(1.0 - inD / (uEdgeD * maxR + 1.0), 0.0, 1.0), 2.2)",
+    "              * (uEdgeI * 12.0 + uCornerB * 8.0 * corner);",
+    "  float rimM  = sin(clamp(inD / (uRimD * maxR + 1.0), 0.0, 1.0) * 3.14159) * uRimI * 4.0;",
+    "  float baseM = (1.0 - nd) * uBaseI * 2.0;",
+    "  vec2 off = dir * (edgeM * 2.5 + rimM * 0.9 + baseM * 0.4);",
+    "  vec2 screenPos = uRectPos + p;",
+    "  vec2 samplePos = screenPos - off;",
+    "  vec2 uvP = samplePos / uTexSize;",
+    "  uvP = clamp(uvP, 0.001, 0.999);",
+    "  vec4 bg = texture2D(uTex, uvP);",
+    "  float edgeLight = pow(clamp(1.0 - inD / (uEdgeD * maxR * 0.5 + 0.5), 0.0, 1.0), 2.0) * 0.16;",
+    "  float topHighlight = smoothstep(0.1, 1.0, -p.y / halfS.y) * edgeLight * 1.4;",
+    "  float rimLight = sin(clamp(inD / (uRimD * maxR + 1.0), 0.0, 1.0) * 3.14159) * 0.06;",
+    "  vec3 col = bg.rgb + vec3(edgeLight * 0.4 + topHighlight + rimLight);",
+    "  float aa = smoothstep(0.0, -1.2, d);",
+    "  float border = smoothstep(-1.2, 0.0, d) * 0.12;",
+    "  col = mix(col, vec3(0.0), border);",
+    "  gl_FragColor = vec4(col, aa);",
+    "}"
+  ].join("\n");
+  /* Shader optical refraction settings */
+  var OPTICS = {
+    edge: 0.038,
+    rim: 0.02,
+    base: 0.01,
+    edgeD: 0.08,
+    rimD: 0.8,
+    baseD: 0.15,
+    corner: 0.08
+  };
+  function makeShader(gl, src, type) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  }
+  var lenses = [];
+  function createLens(el) {
+    var canvas = el.querySelector("canvas");
+    var gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: false });
+    if (!gl) { el.classList.add("is-fallback"); return null; }
 
-  // starfield, same feel as in game
-  (function () {
-    var canvas = document.getElementById("stars");
-    if (!canvas) return;
-    var ctx = canvas.getContext("2d");
-    var stars = [];
-    var W = 0, H = 0, DPR = 1;
-
-    function resize() {
-      DPR = Math.min(window.devicePixelRatio || 1, 2);
-      W = canvas.clientWidth;
-      H = canvas.clientHeight;
-      canvas.width = W * DPR;
-      canvas.height = H * DPR;
-      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var prog = gl.createProgram();
+    gl.attachShader(prog, makeShader(gl, VS, gl.VERTEX_SHADER));
+    gl.attachShader(prog, makeShader(gl, FS, gl.FRAGMENT_SHADER));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.warn("Lens shader failed:", gl.getProgramInfoLog(prog));
+      el.classList.add("is-fallback");
+      return null;
     }
+    gl.useProgram(prog);
 
-    function make() {
-      stars = [];
-      for (var i = 0; i < 240; i++) {
-        var r = Math.random();
-        stars.push({
-          x: Math.random() * W,
-          y: Math.random() * H,
-          t: Math.random() * Math.PI * 2,
-          twinkle: 0.5 + Math.random() * 1.6,
-          drift: 0.04 + Math.random() * 0.12,
-          size: r > 0.94 ? 2.2 : r > 0.75 ? 1.5 : 1.0,
-          color: r > 0.9 ? "170,170,255" : r > 0.7 ? "255,255,255" : "150,155,175"
-        });
-      }
-    }
+    var buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+      -1, -1,
+       1, -1,
+      -1,  1,
+       1,  1
+    ]), gl.STATIC_DRAW);
+    var aPos = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
-    var last = performance.now();
-    function frame(now) {
-      var dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-      ctx.clearRect(0, 0, W, H);
-      for (var i = 0; i < stars.length; i++) {
-        var s = stars[i];
-        s.t += dt * s.twinkle;
-        s.y += dt * s.drift * 10;
-        if (s.y > H + 2) { s.y = -2; s.x = Math.random() * W; }
-        var a = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(s.t));
-        ctx.fillStyle = "rgba(" + s.color + "," + a.toFixed(3) + ")";
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.size * 0.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      requestAnimationFrame(frame);
-    }
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-    function reset() { resize(); make(); }
-    window.addEventListener("resize", reset);
-    reset();
-    requestAnimationFrame(frame);
-  })();
-
-  // ── LIQUID GLASS INTERACTION LAYER ──────────────────────────
-  (function () {
-    "use strict";
-    function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
-    function Spring(v, k, d) { this.x = v; this.v = 0; this.t = v; this.k = k; this.d = d; }
-    Spring.prototype.set = function (t) { this.t = t; };
-    Spring.prototype.step = function (dt) {
-      var f = -this.k * (this.x - this.t) - this.d * this.v;
-      this.v += f * dt;
-      this.x += this.v * dt;
-      return this.x;
+    var U = {
+      tex: gl.getUniformLocation(prog, "uTex"),
+      texSize: gl.getUniformLocation(prog, "uTexSize"),
+      lensSize: gl.getUniformLocation(prog, "uLensSize"),
+      rectPos: gl.getUniformLocation(prog, "uRectPos"),
+      radius: gl.getUniformLocation(prog, "uRadius"),
+      edgeI: gl.getUniformLocation(prog, "uEdgeI"),
+      rimI: gl.getUniformLocation(prog, "uRimI"),
+      baseI: gl.getUniformLocation(prog, "uBaseI"),
+      edgeD: gl.getUniformLocation(prog, "uEdgeD"),
+      rimD: gl.getUniformLocation(prog, "uRimD"),
+      baseD: gl.getUniformLocation(prog, "uBaseD"),
+      cornerB: gl.getUniformLocation(prog, "uCornerB")
     };
 
-    // pointer-reactive sheen position on every glass surface
-    document.querySelectorAll(".glass").forEach(function (g) {
-      g.addEventListener("pointermove", function (e) {
-        var r = g.getBoundingClientRect();
-        g.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 100) + "%");
-        g.style.setProperty("--my", ((e.clientY - r.top) / r.height * 100) + "%");
-      });
-    });
+    return {
+      el: el,
+      canvas: canvas,
+      gl: gl,
+      texW: 0,
+      texH: 0,
+      press: new Spring(1, 320, 14),
+      upload: function(source) {
+        this.texW = source.width;
+        this.texH = source.height;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      },
+      draw: function(dt) {
+        var scale = this.press.step(dt);
+        el.style.transform = "scale(" + scale.toFixed(4) + ")";
 
-    // spring tilt + magnetic lift on cards and steps
-    var tilts = [];
-    document.querySelectorAll(".card, .step").forEach(function (el) {
-      var rx = new Spring(0, 140, 14), ry = new Spring(0, 140, 14), lift = new Spring(0, 180, 16);
-      el.addEventListener("pointermove", function (e) {
-        var r = el.getBoundingClientRect();
-        var px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
-        ry.set((px - 0.5) * 6);
-        rx.set((0.5 - py) * 6);
-        lift.set(-5);
-      });
-      el.addEventListener("pointerleave", function () { rx.set(0); ry.set(0); lift.set(0); });
-      tilts.push({ el: el, rx: rx, ry: ry, lift: lift });
-    });
+        var rect = el.getBoundingClientRect();
+        var cw = Math.round(rect.width * RENDER_SCALE);
+        var ch = Math.round(rect.height * RENDER_SCALE);
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
+        }
+        gl.viewport(0, 0, cw, ch);
+        if (this.texW === 0 || this.texH === 0) return;
 
-    // elastic press physics on every button
-    var presses = [];
-    document.querySelectorAll(".btn, .nav-cta").forEach(function (el) {
-      var s = new Spring(1, 320, 13);
-      el.addEventListener("pointerdown", function () { s.set(0.94); });
-      el.addEventListener("pointerleave", function () { if (s.t < 1) s.set(1); });
-      window.addEventListener("pointerup", function () {
-        s.set(1.05);
-        setTimeout(function () { s.set(1); }, 90);
-      });
-      presses.push({ el: el, s: s });
-    });
-
-    // master 60fps spring loop
-    var last = performance.now();
-    function loop(now) {
-      var dt = clamp((now - last) / 1000, 0.001, 0.05);
-      last = now;
-      for (var i = 0; i < tilts.length; i++) {
-        var o = tilts[i];
-        o.el.style.transform =
-          "perspective(900px) rotateX(" + o.rx.step(dt).toFixed(3) + "deg)" +
-          " rotateY(" + o.ry.step(dt).toFixed(3) + "deg)" +
-          " translateY(" + o.lift.step(dt).toFixed(2) + "px)";
+        gl.useProgram(prog);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(U.tex, 0);
+        gl.uniform2f(U.texSize, this.texW, this.texH);
+        gl.uniform2f(U.lensSize, cw, ch);
+        var cx = (rect.left + rect.width / 2) * RENDER_SCALE;
+        var cy = (window.innerHeight - (rect.top + rect.height / 2)) * RENDER_SCALE;
+        gl.uniform2f(U.rectPos, cx, cy);
+        var R = Math.min(rect.width, rect.height) / 2;
+        gl.uniform1f(U.radius, R * RENDER_SCALE);
+        gl.uniform1f(U.edgeI, OPTICS.edge);
+        gl.uniform1f(U.rimI, OPTICS.rim);
+        gl.uniform1f(U.baseI, OPTICS.base);
+        gl.uniform1f(U.edgeD, OPTICS.edgeD);
+        gl.uniform1f(U.rimD, OPTICS.rimD);
+        gl.uniform1f(U.baseD, OPTICS.baseD);
+        gl.uniform1f(U.cornerB, OPTICS.corner);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
-      for (var j = 0; j < presses.length; j++) {
-        var p = presses[j];
-        p.el.style.transform = "scale(" + p.s.step(dt).toFixed(4) + ")";
-      }
-      requestAnimationFrame(loop);
-    }
+    };
+  }
+  /* Mount every glass button */
+  document.querySelectorAll("[data-lens]").forEach(function(el) {
+    var lens = createLens(el);
+    if (!lens) return;
+    lenses.push(lens);
+    el.addEventListener("mousedown", function() { lens.press.set(0.97); });
+    el.addEventListener("touchstart", function() { lens.press.set(0.97); }, { passive: true });
+  });
+  function releaseAll() {
+    lenses.forEach(function(l) { l.press.set(1); });
+  }
+  window.addEventListener("mouseup", releaseAll);
+  window.addEventListener("touchend", releaseAll);
+  window.addEventListener("touchcancel", releaseAll);
+
+  /* =========================================================
+     BACKGROUND CAPTURE (shared by every lens)
+     ========================================================= */
+  var capturePending = false;
+  function capturePage() {
+    if (capturePending || lenses.length === 0) return;
+    if (typeof html2canvas !== "function") return;
+    capturePending = true;
+    var world = document.getElementById("bg-world");
+    html2canvas(world, {
+      scale: RENDER_SCALE,
+      backgroundColor: "#ffffff",
+      logging: false,
+      useCORS: true
+    }).then(function(c) {
+      capturePending = false;
+      lenses.forEach(function(l) { l.upload(c); });
+    }).catch(function() { capturePending = false; });
+  }
+  window.addEventListener("load", capturePage);
+  window.addEventListener("resize", capturePage);
+  setInterval(capturePage, 2400);
+
+  /* =========================================================
+     ANIMATION LOOP
+     ========================================================= */
+  var lastT = performance.now();
+  function loop(now) {
+    var dt = Math.min((now - lastT) / 1000, 0.05);
+    lastT = now;
+    for (var i = 0; i < lenses.length; i++) lenses[i].draw(dt);
     requestAnimationFrame(loop);
-  })();
+  }
+  requestAnimationFrame(loop);
 </script>
 </body>
 </html>
